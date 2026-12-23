@@ -18,7 +18,9 @@ COPY src/ src/
 RUN dotnet publish src/Wallet.Api/Wallet.Api.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
 
 # Imagem final "chiseled": sem shell nem gerenciador de pacotes, roda como usuário não-root.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
+# A variante "-extra" traz tzdata e ICU: o limite diário usa o fuso America/Sao_Paulo e o dinheiro é
+# formatado em pt-BR. Na chiseled comum a API cai ao subir (TimeZoneNotFoundException).
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
