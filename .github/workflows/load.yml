@@ -21,7 +21,9 @@ jobs:
         run: docker compose --profile app up -d --build --wait
 
       - name: Esperar a API ficar pronta
-        run: curl --retry 30 --retry-delay 2 --retry-connrefused -fsS http://localhost:5080/health/ready
+        # --retry-all-errors: logo após subir, o proxy do Docker aceita a conexão e a derruba ("connection reset",
+        # erro 56) até a API começar a ouvir; --retry-connrefused sozinho não repete esse caso.
+        run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:5080/health/ready
 
       # O runner do GitHub tem 2 vCPUs divididas entre API, Postgres e k6: a meta de p95 de 50 ms do
       # PROJETO.md vale para uma máquina dedicada. Aqui o limite é mais folgado; a invariante continua exata.
