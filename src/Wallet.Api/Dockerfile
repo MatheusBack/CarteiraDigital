@@ -6,7 +6,8 @@ WORKDIR /src
 
 # Restaura primeiro, copiando só os arquivos de projeto: a camada de pacotes fica em cache
 # enquanto o código muda.
-COPY Directory.Build.props Directory.Packages.props global.json ./
+# O .editorconfig entra junto: é nele que ficam as regras dos analisadores (avisos viram erros no build).
+COPY .editorconfig Directory.Build.props Directory.Packages.props global.json ./
 COPY src/Wallet.Domain/Wallet.Domain.csproj src/Wallet.Domain/
 COPY src/Wallet.Application/Wallet.Application.csproj src/Wallet.Application/
 COPY src/Wallet.Infrastructure/Wallet.Infrastructure.csproj src/Wallet.Infrastructure/
