@@ -9,6 +9,7 @@ using Polly;
 using Wallet.Application.Abstractions;
 using Wallet.Infrastructure.Fraud;
 using Wallet.Infrastructure.Persistence;
+using Wallet.Infrastructure.Security;
 
 namespace Wallet.Infrastructure;
 
@@ -29,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddScoped<IWalletQueries, WalletQueries>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 
         services.AddOptions<FraudApiOptions>().BindConfiguration(FraudApiOptions.Section);
 

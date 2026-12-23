@@ -1,0 +1,23 @@
+{
+  "consumer": "Wallet.Api",
+  "provider": "Antifraude",
+  "description": "Contrato da carteira (consumidora) com o serviço antifraude. Quem muda o formato precisa atualizar este arquivo e os testes de contrato.",
+  "interaction": {
+    "request": {
+      "method": "POST",
+      "path": "/check",
+      "body": {
+        "transferId": "uuid",
+        "fromAccountId": "uuid",
+        "toAccountId": "uuid",
+        "amountCents": "integer"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "decision": ["approved", "denied"]
+      }
+    }
+  }
+}

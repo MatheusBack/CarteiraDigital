@@ -19,6 +19,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         builder.Property(a => a.Document).IsFixedLength();
         builder.HasIndex(a => a.Document).IsUnique();
         builder.Property(a => a.Balance).HasColumnName("balance_cents");
+        builder.Property(a => a.PasswordHash).HasMaxLength(255).IsRequired();
         builder.Property(a => a.OpenedAt);
         builder.Property(a => a.Status).HasConversion<short>();
         builder.Ignore(a => a.IsBlocked);

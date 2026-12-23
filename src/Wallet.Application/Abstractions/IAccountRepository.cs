@@ -10,6 +10,9 @@ public interface IAccountRepository
 
     Task<bool> DocumentExistsAsync(Cpf document, CancellationToken cancellationToken);
 
+    /// <summary>Busca a conta pelo CPF, sem travá-la (usado no login).</summary>
+    Task<Account?> FindByDocumentAsync(Cpf document, CancellationToken cancellationToken);
+
     /// <summary>
     /// Carrega e TRAVA as contas (SELECT ... FOR UPDATE) até o fim da transação.
     /// As travas são obtidas sempre na ordem dos Ids, para que A→B e B→A simultâneas não gerem deadlock.

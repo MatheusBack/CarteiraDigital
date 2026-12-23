@@ -1,0 +1,51 @@
+name: Mutação (noturna, completa)
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Stryker em todo o domínio
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Instalar o Stryker.NET
+        run: dotnet tool install --global dotnet-stryker --version 5.2.0
+
+      - name: Restaurar pacotes
+        run: dotnet restore
+
+      - name: Mutação completa do domínio
+        working-directory: src/Wallet.Domain
+        run: >
+          dotnet stryker
+          --test-runner mtp
+          --project Wallet.Domain.csproj
+          --test-project ../../tests/Wallet.Domain.Tests/Wallet.Domain.Tests.csproj
+          --mutation-level Advanced
+          --threshold-high 90
+          --threshold-low 80
+          --break-at 80
+          --reporter html
+          --reporter json
+          --reporter progress
+
+      - name: Guardar o relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stryker-nightly
+          path: src/Wallet.Domain/StrykerOutput
+          if-no-files-found: ignore

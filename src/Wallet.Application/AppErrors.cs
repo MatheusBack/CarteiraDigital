@@ -14,6 +14,12 @@ public static class AppErrors
     public static readonly Error InvalidHolderName =
         new("invalid-holder-name", "O nome do titular é obrigatório e deve ter no máximo 120 caracteres.");
 
+    public static readonly Error InvalidPassword =
+        new("invalid-password", "A senha deve ter entre 8 e 128 caracteres.");
+
+    public static readonly Error InvalidCredentials =
+        new("invalid-credentials", "CPF ou senha incorretos.");
+
     public static readonly Error DocumentAlreadyRegistered =
         new("document-already-registered", "Já existe uma conta para este CPF.");
 

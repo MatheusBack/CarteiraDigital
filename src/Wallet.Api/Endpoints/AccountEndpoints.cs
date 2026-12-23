@@ -1,5 +1,8 @@
+using System.Security.Claims;
+
 using Microsoft.AspNetCore.Mvc;
 
+using Wallet.Api.Auth;
 using Wallet.Api.Http;
 using Wallet.Application;
 using Wallet.Application.Abstractions;
@@ -8,7 +11,7 @@ using Wallet.Application.Idempotency;
 
 namespace Wallet.Api.Endpoints;
 
-internal sealed record OpenAccountRequest(string? HolderName, string? Document);
+internal sealed record OpenAccountRequest(string? HolderName, string? Document, string? Password);
 
 /// <summary>Depósito ou saque. <c>amount</c> em reais, com até 2 casas decimais (ex.: 150.75).</summary>
 internal sealed record MovementRequest(decimal Amount);
@@ -23,28 +26,41 @@ internal static class AccountEndpoints
         var accounts = app.MapGroup("/accounts").WithTags("Contas");
 
         accounts.MapPost("/", OpenAsync)
-            .WithSummary("Abrir conta")
+            .AllowAnonymous()
+            .WithSummary("Abrir conta (com senha)")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         accounts.MapGet("/{id:guid}", GetAsync)
-            .WithSummary("Consultar saldo e dados da conta")
+            .RequireAuthorization()
+            .WithSummary("Consultar saldo e dados (dono ou administrador)")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         accounts.MapGet("/{id:guid}/statement", StatementAsync)
-            .WithSummary("Extrato paginado (mais recente primeiro)")
+            .RequireAuthorization()
+            .WithSummary("Extrato paginado (dono ou administrador)")
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         accounts.MapPost("/{id:guid}/deposits", DepositAsync)
-            .WithSummary("Depositar (exige Idempotency-Key)")
+            .RequireAuthorization()
+            .WithSummary("Depositar (só o dono; exige Idempotency-Key)")
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync)
-            .WithSummary("Sacar (exige Idempotency-Key)")
+            .RequireAuthorization()
+            .WithSummary("Sacar (só o dono; exige Idempotency-Key)")
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
@@ -54,14 +70,25 @@ internal static class AccountEndpoints
         OpenAccountHandler handler,
         CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new OpenAccountCommand(request.HolderName, request.Document), ct);
+        var result = await handler.HandleAsync(
+            new OpenAccountCommand(request.HolderName, request.Document, request.Password), ct);
+
         return result.IsSuccess
             ? TypedResults.Created($"/accounts/{result.Value.Id}", result.Value)
             : Problems.For(result.Error!);
     }
 
-    private static async Task<IResult> GetAsync(Guid id, IWalletQueries queries, CancellationToken ct)
+    private static async Task<IResult> GetAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        IWalletQueries queries,
+        CancellationToken ct)
     {
+        if (!Caller.CanRead(user, id))
+        {
+            return Problems.For(ApiErrors.Forbidden);
+        }
+
         var account = await queries.GetAccountAsync(id, ct);
         return account is null ? Problems.For(AppErrors.AccountNotFound) : TypedResults.Ok(account);
     }
@@ -70,9 +97,15 @@ internal static class AccountEndpoints
         Guid id,
         string? cursor,
         int? limit,
+        ClaimsPrincipal user,
         IWalletQueries queries,
         CancellationToken ct)
     {
+        if (!Caller.CanRead(user, id))
+        {
+            return Problems.For(ApiErrors.Forbidden);
+        }
+
         var pageSize = limit ?? DefaultStatementLimit;
         if (pageSize is < 1 or > MaxStatementLimit)
         {
@@ -98,10 +131,16 @@ internal static class AccountEndpoints
         Guid id,
         MovementRequest request,
         [FromHeader(Name = Idempotency.KeyHeader)] string? idempotencyKey,
+        ClaimsPrincipal user,
         DepositHandler handler,
         HttpContext http,
         CancellationToken ct)
     {
+        if (!Caller.Owns(user, id))
+        {
+            return Problems.For(ApiErrors.Forbidden);
+        }
+
         if (!IdempotencyKey.IsValid(idempotencyKey))
         {
             return Problems.For(ApiErrors.IdempotencyKeyRequired);
@@ -116,10 +155,16 @@ internal static class AccountEndpoints
         Guid id,
         MovementRequest request,
         [FromHeader(Name = Idempotency.KeyHeader)] string? idempotencyKey,
+        ClaimsPrincipal user,
         WithdrawHandler handler,
         HttpContext http,
         CancellationToken ct)
     {
+        if (!Caller.Owns(user, id))
+        {
+            return Problems.For(ApiErrors.Forbidden);
+        }
+
         if (!IdempotencyKey.IsValid(idempotencyKey))
         {
             return Problems.For(ApiErrors.IdempotencyKeyRequired);

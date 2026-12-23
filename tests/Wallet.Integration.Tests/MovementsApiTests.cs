@@ -83,18 +83,18 @@ public sealed class MovementsApiTests(WalletApiFactory factory) : ApiTestBase(fa
             request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
         }
 
-        var response = await Client.SendAsync(request, TestContext.Current.CancellationToken);
+        var response = await SendAsync(request, account.Id);
 
         await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, "idempotency-key-required");
         (await BalanceAsync(account.Id)).ShouldBe(0m);
     }
 
     [Fact]
-    public async Task Movement_on_unknown_account_returns_404()
+    public async Task Movement_on_unknown_account_requires_authentication()
     {
         var response = await PostAsync($"/accounts/{Guid.NewGuid()}/deposits", new { amount = 10m });
 
-        await ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "account-not-found");
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class MovementsApiTests(WalletApiFactory factory) : ApiTestBase(fa
     {
         var account = await OpenAccountAsync(initialDeposit: 100m);
 
-        var block = await Client.PostAsync($"/admin/accounts/{account.Id}/block", null, TestContext.Current.CancellationToken);
+        var block = await PostAsync($"/admin/accounts/{account.Id}/block", null);
         (await block.Content.ReadFromJsonAsync<AccountDto>(TestContext.Current.CancellationToken))!.Status.ShouldBe("blocked");
 
         await ShouldBeProblemAsync(
@@ -114,7 +114,7 @@ public sealed class MovementsApiTests(WalletApiFactory factory) : ApiTestBase(fa
             HttpStatusCode.UnprocessableEntity,
             "account-blocked");
 
-        await Client.PostAsync($"/admin/accounts/{account.Id}/unblock", null, TestContext.Current.CancellationToken);
+        await PostAsync($"/admin/accounts/{account.Id}/unblock", null);
 
         (await PostAsync($"/accounts/{account.Id}/withdrawals", new { amount = 10m })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await BalanceAsync(account.Id)).ShouldBe(90m);
@@ -123,7 +123,7 @@ public sealed class MovementsApiTests(WalletApiFactory factory) : ApiTestBase(fa
     [Fact]
     public async Task Blocking_unknown_account_returns_404()
     {
-        var response = await Client.PostAsync($"/admin/accounts/{Guid.NewGuid()}/block", null, TestContext.Current.CancellationToken);
+        var response = await PostAsync($"/admin/accounts/{Guid.NewGuid()}/block", null);
 
         await ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "account-not-found");
     }
@@ -157,7 +157,7 @@ public sealed class MovementsApiTests(WalletApiFactory factory) : ApiTestBase(fa
     {
         var account = await OpenAccountAsync();
 
-        var response = await Client.GetAsync($"/accounts/{account.Id}/statement{query}", TestContext.Current.CancellationToken);
+        var response = await GetAsync($"/accounts/{account.Id}/statement{query}");
 
         await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, code);
     }
@@ -165,7 +165,7 @@ public sealed class MovementsApiTests(WalletApiFactory factory) : ApiTestBase(fa
     [Fact]
     public async Task Statement_of_unknown_account_returns_404()
     {
-        var response = await Client.GetAsync($"/accounts/{Guid.NewGuid()}/statement", TestContext.Current.CancellationToken);
+        var response = await GetAsync($"/accounts/{Guid.NewGuid()}/statement", asAdmin: true);
 
         await ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "account-not-found");
     }

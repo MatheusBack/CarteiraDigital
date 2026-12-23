@@ -747,20 +747,25 @@ services:
 - [x] Antifraude com Polly + WireMock
 
 ### Fase 3 — Testes avançados
-- [ ] Propriedades com FsCheck (conservação, não negativo, reconciliação)
-- [ ] Concorrência e deadlock
-- [ ] Arquitetura (ArchUnitNET) e snapshot (Verify)
-- [ ] Contrato (PactNet)
-- [ ] Stryker no PR (incremental) e noturno (completo)
+- [x] Propriedades (conservação, não negativo, reconciliação): `MoneyConservationTests`, 300 sequências de 200 operações com semente fixa. Escrito sem FsCheck (sem *shrinking*).
+- [x] Concorrência e deadlock: saques simultâneos, transferências opostas, 50 e 200 transferências em paralelo
+- [x] Arquitetura: `LayerDependencyTests` e `CodeRulesTests`, por reflexão (sem ArchUnitNET). Snapshot com Verify ficou para depois.
+- [x] Contrato: `tests/contracts/wallet-fraudapi.contract.json` verificado contra o cliente e os mapeamentos do WireMock (sem PactNet)
+- [x] Stryker no PR (incremental) e noturno (completo), com `--test-runner mtp` e `--break-at 80`. Mutation score do domínio: 90,5%.
 
 ### Fase 4 — CD e apresentação
-- [ ] Gates de cobertura e mutação com comentário no PR
-- [ ] k6 + verificação da invariante após a carga
-- [ ] release-please, imagem assinada no GHCR, SBOM
-- [ ] Relatórios no GitHub Pages + badges
-- [ ] Workflow de detecção de testes instáveis
+- [x] Autenticação: JWT (15 min) + senha PBKDF2; cada cliente só movimenta a própria conta; admin só consulta e bloqueia
+- [x] Gates de cobertura (90%, resumo no job) e de mutação (80%)
+- [x] k6 + verificação da invariante após a carga (pela API no teardown e direto no banco no workflow)
+- [x] release-please, imagem assinada (cosign) no GHCR, SBOM
+- [x] Relatório de cobertura no GitHub Pages + badges
+- [x] Workflow de detecção de testes instáveis (`flaky-weekly.yml`)
+
+> **Diferenças em relação ao desenho original:** o comentário automático no PR com a cobertura foi trocado pelo resumo do job (`$GITHUB_STEP_SUMMARY`). As seções 8.3, 8.6 e 8.7 foram implementadas sem FsCheck, ArchUnitNET e PactNet. O limite de p95 do k6 é de 50 ms numa máquina dedicada e de 500 ms no runner compartilhado do GitHub.
 
 ### Ideias futuras
+- Trocar as versões manuais por FsCheck (com *shrinking*), ArchUnitNET e PactNet
+- Snapshot do OpenAPI e dos Problem Details com Verify (seção 8.8)
 - Pix simulado com webhooks e testes de reentrega
 - Testes de caos com Toxiproxy (latência e queda do Postgres)
 - Comparar Stryker com mutation testing manual numa palestra/artigo

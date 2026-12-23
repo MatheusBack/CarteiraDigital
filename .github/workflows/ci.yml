@@ -35,6 +35,15 @@ jobs:
           dotnet restore
           dotnet tool restore
 
+      - name: Pacotes NuGet vulneráveis
+        run: |
+          dotnet list package --vulnerable --include-transitive > vulneraveis.txt
+          cat vulneraveis.txt
+          if grep -q "has the following vulnerable packages" vulneraveis.txt; then
+            echo "::error::Há pacotes NuGet com vulnerabilidades conhecidas"
+            exit 1
+          fi
+
       - name: Build (avisos são erros)
         run: dotnet build --no-restore -c Release
 
@@ -45,6 +54,12 @@ jobs:
         run: >
           dotnet test --no-build -c Release --project tests/Wallet.Domain.Tests --
           $COVERAGE_ARGS --coverage-output domain.cobertura.xml
+
+      - name: Testes de arquitetura e regras de código
+        run: dotnet test --no-build -c Release --project tests/Wallet.Architecture.Tests
+
+      - name: Testes de contrato com o antifraude
+        run: dotnet test --no-build -c Release --project tests/Wallet.Contract.Tests
 
       # Postgres real em container (Testcontainers) + antifraude simulado (WireMock).
       - name: Testes de integração (API + Postgres)
@@ -60,6 +75,7 @@ jobs:
           -reporttypes:"Cobertura;MarkdownSummaryGithub"
           -filefilters:"-**/Migrations/**"
           -assemblyfilters:"-*.Tests"
+          -classfilters:"-Microsoft.AspNetCore.OpenApi.Generated*;-System.Runtime.CompilerServices*"
 
       - name: Cobertura mínima
         run: |

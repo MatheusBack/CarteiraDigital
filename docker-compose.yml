@@ -21,5 +21,28 @@ services:
     ports: ["8081:8080"]
     volumes: ["./tests/wiremock:/home/wiremock:ro"]
 
+  # API em container. Fica sob o profile "app" para não colidir com o dotnet run (porta 5080).
+  #   docker compose --profile app up --build     → http://localhost:5080/scalar
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: src/Wallet.Api/Dockerfile
+    ports: ["5080:8080"]
+    environment:
+      # Em container o appsettings.json não traz a conexão nem o antifraude: vêm daqui.
+      # Pool abaixo do max_connections do Postgres (100): sob carga (k6, 200 VUs) a API não estoura o limite do banco.
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=wallet;Username=wallet;Password=wallet;Maximum Pool Size=40   # apenas desenvolvimento local
+      FraudApi__BaseUrl: http://fraud-mock:8080
+      # Sem isto a API sobe sem criar as tabelas (MigrateOnStartup só vem ligado no appsettings.Development.json).
+      Database__MigrateOnStartup: "true"
+      # Development liga o Scalar (/scalar). Só para demonstração local; não use em produção.
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__SigningKey: dev-somente-local-troque-em-producao-0123456789   # apenas desenvolvimento local
+      Admin__ApiKey: dev-admin-local                                      # apenas desenvolvimento local
+    depends_on:
+      postgres: { condition: service_healthy }
+      fraud-mock: { condition: service_started }
+
 volumes:
   pgdata:

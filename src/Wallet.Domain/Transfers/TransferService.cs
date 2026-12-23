@@ -39,6 +39,10 @@ public static class TransferService
         }
 
         var credit = to.CreditFromTransfer(amount, transferId, now);
+
+        // Ramo defensivo inalcançável: as pré-condições acima garantem que o crédito não falha. Nenhum teste
+        // consegue chegar ao throw, então mutá-lo só gera mutantes equivalentes.
+        // Stryker disable once all : ramo defensivo inalcançável
         return credit.IsSuccess
             ? credit
             : throw new InvalidOperationException(

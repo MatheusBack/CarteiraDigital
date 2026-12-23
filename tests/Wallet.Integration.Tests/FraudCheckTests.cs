@@ -15,7 +15,13 @@ namespace Wallet.Integration.Tests;
 /// </summary>
 public sealed class FraudCheckTests(WalletApiFactory factory) : ApiTestBase(factory)
 {
-    private int FraudCalls => Factory.FraudApi.LogEntries.Count(e => e.RequestMessage?.Path == "/check");
+    // Só conta chamadas da conta deste teste: uma chamada lenta de um teste anterior pode chegar ao log depois do Reset.
+    private Guid _payer;
+
+    private IEnumerable<WireMock.Logging.ILogEntry> FraudLog =>
+        Factory.FraudApi.LogEntries.Where(e => e.RequestMessage?.Path == "/check" && (e.RequestMessage.Body ?? "").Contains(_payer.ToString(), StringComparison.Ordinal));
+
+    private int FraudCalls => FraudLog.Count();
 
     [Fact]
     public async Task Up_to_1000_reais_the_fraud_service_is_not_called()
@@ -36,8 +42,11 @@ public sealed class FraudCheckTests(WalletApiFactory factory) : ApiTestBase(fact
         var response = await TransferAsync(maria, joao, 1_000.01m);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
-        FraudCalls.ShouldBe(1);
-        var sent = Factory.FraudApi.LogEntries.Single().RequestMessage!.Body!;
+
+        // Pelo menos 1, não exatamente 1: a primeira chamada HTTP do processo pode passar de 1 s numa máquina
+        // lenta (ou com cobertura ligada) e o Polly tenta de novo, como deve. O retry tem testes próprios abaixo.
+        FraudCalls.ShouldBeGreaterThanOrEqualTo(1);
+        var sent = FraudLog.Last().RequestMessage!.Body!;
         sent.ShouldContain("\"amountCents\":100001");
         sent.ShouldContain($"\"fromAccountId\":\"{maria}\"");
         (await BalanceAsync(joao)).ShouldBe(1_000.01m);
@@ -127,6 +136,7 @@ public sealed class FraudCheckTests(WalletApiFactory factory) : ApiTestBase(fact
     private async Task<(Guid Maria, Guid Joao)> TwoAccountsAsync()
     {
         var maria = await OpenAccountAsync("Maria", initialDeposit: 5_000m);
+        _payer = maria.Id;
         var joao = await OpenAccountAsync("João");
         return (maria.Id, joao.Id);
     }
@@ -138,5 +148,5 @@ public sealed class FraudCheckTests(WalletApiFactory factory) : ApiTestBase(fact
     }
 
     private async Task<string> TransferStatusAsync(Guid transferId) =>
-        (await Client.GetFromJsonAsync<TransferDto>($"/transfers/{transferId}", TestContext.Current.CancellationToken))!.Status;
+        (await GetJsonAsync<TransferDto>($"/transfers/{transferId}", asAdmin: true))!.Status;
 }

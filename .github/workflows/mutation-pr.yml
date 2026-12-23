@@ -1,0 +1,54 @@
+name: Mutação (PR, incremental)
+
+on:
+  pull_request:
+    paths:
+      - "src/Wallet.Domain/**"
+      - "tests/Wallet.Domain.Tests/**"
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Stryker nos arquivos alterados
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # o --since precisa do histórico para comparar com a main
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Instalar o Stryker.NET
+        run: dotnet tool install --global dotnet-stryker --version 5.2.0
+
+      - name: Restaurar pacotes
+        run: dotnet restore
+
+      - name: Mutar só o que mudou em relação à main
+        working-directory: src/Wallet.Domain
+        run: >
+          dotnet stryker
+          --test-runner mtp
+          --project Wallet.Domain.csproj
+          --test-project ../../tests/Wallet.Domain.Tests/Wallet.Domain.Tests.csproj
+          --since:origin/main
+          --mutation-level Advanced
+          --threshold-high 90
+          --threshold-low 80
+          --break-at 80
+          --reporter html
+          --reporter progress
+
+      - name: Guardar o relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stryker-pr
+          path: src/Wallet.Domain/StrykerOutput
+          if-no-files-found: ignore

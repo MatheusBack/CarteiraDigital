@@ -40,7 +40,7 @@ public sealed class TransfersApiTests(WalletApiFactory factory) : ApiTestBase(fa
         var created = await (await TransferAsync(maria.Id, joao.Id, 10m)).Content
             .ReadFromJsonAsync<TransferDto>(TestContext.Current.CancellationToken);
 
-        var read = await Client.GetFromJsonAsync<TransferDto>($"/transfers/{created!.Id}", TestContext.Current.CancellationToken);
+        var read = await GetJsonAsync<TransferDto>($"/transfers/{created!.Id}", actingAs: maria.Id);
 
         read.ShouldBe(created);
     }
@@ -63,7 +63,7 @@ public sealed class TransfersApiTests(WalletApiFactory factory) : ApiTestBase(fa
     {
         var maria = await OpenAccountAsync("Maria", initialDeposit: 100m);
         var joao = await OpenAccountAsync("João");
-        await Client.PostAsync($"/admin/accounts/{joao.Id}/block", null, TestContext.Current.CancellationToken);
+        await PostAsync($"/admin/accounts/{joao.Id}/block", null);
 
         var response = await TransferAsync(maria.Id, joao.Id, 50m);
 
@@ -110,7 +110,7 @@ public sealed class TransfersApiTests(WalletApiFactory factory) : ApiTestBase(fa
     [Fact]
     public async Task Unknown_transfer_returns_404()
     {
-        var response = await Client.GetAsync($"/transfers/{Guid.NewGuid()}", TestContext.Current.CancellationToken);
+        var response = await GetAsync($"/transfers/{Guid.NewGuid()}", asAdmin: true);
 
         await ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "transfer-not-found");
     }

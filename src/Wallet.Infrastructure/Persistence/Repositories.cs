@@ -16,6 +16,9 @@ internal sealed class AccountRepository(WalletDbContext db) : IAccountRepository
     public Task<bool> DocumentExistsAsync(Cpf document, CancellationToken cancellationToken) =>
         db.Accounts.AnyAsync(a => a.Document == document, cancellationToken);
 
+    public Task<Account?> FindByDocumentAsync(Cpf document, CancellationToken cancellationToken) =>
+        db.Accounts.AsNoTracking().SingleOrDefaultAsync(a => a.Document == document, cancellationToken);
+
     public async Task<IReadOnlyList<Account>> LockAsync(
         IReadOnlyCollection<Guid> ids,
         DateTimeOffset? loadTransfersOutSince,

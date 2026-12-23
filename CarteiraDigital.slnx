@@ -6,6 +6,8 @@
     <Project Path="src/Wallet.Infrastructure/Wallet.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Wallet.Architecture.Tests/Wallet.Architecture.Tests.csproj" />
+    <Project Path="tests/Wallet.Contract.Tests/Wallet.Contract.Tests.csproj" />
     <Project Path="tests/Wallet.Domain.Tests/Wallet.Domain.Tests.csproj" />
     <Project Path="tests/Wallet.Integration.Tests/Wallet.Integration.Tests.csproj" />
   </Folder>

@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddSingleton(DailyLimitPolicy.Default);
         services.AddScoped<IdempotentExecutor>();
         services.AddScoped<OpenAccountHandler>();
+        services.AddScoped<LoginHandler>();
         services.AddScoped<DepositHandler>();
         services.AddScoped<WithdrawHandler>();
         services.AddScoped<BlockAccountHandler>();

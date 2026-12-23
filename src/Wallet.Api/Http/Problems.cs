@@ -22,6 +22,10 @@ internal static class ApiErrors
     public static readonly Error TransferNotFound = new("transfer-not-found", "Transferência não encontrada.");
 
     public static readonly Error Conflict = new("conflict", "A operação conflita com outra feita ao mesmo tempo. Tente novamente.");
+
+    public static readonly Error Forbidden = new("forbidden", "Você só pode movimentar a própria conta.");
+
+    public static readonly Error InvalidAdminKey = new("invalid-admin-key", "Chave de administrador inválida.");
 }
 
 /// <summary>
@@ -52,11 +56,14 @@ internal static class Problems
 
     public static int StatusFor(string code) => code switch
     {
+        "invalid-credentials" or "invalid-admin-key" => StatusCodes.Status401Unauthorized,
+        "forbidden" => StatusCodes.Status403Forbidden,
         "account-not-found" or "transfer-not-found" => StatusCodes.Status404NotFound,
         "document-already-registered" or "conflict" => StatusCodes.Status409Conflict,
         "invalid-amount"
             or "invalid-document"
             or "invalid-holder-name"
+            or "invalid-password"
             or "idempotency-key-required"
             or "invalid-cursor"
             or "invalid-limit" => StatusCodes.Status400BadRequest,

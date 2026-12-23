@@ -1,0 +1,58 @@
+name: Testes instáveis (semanal)
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  flaky:
+    name: Suíte de integração 20 vezes
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restaurar e compilar
+        run: |
+          dotnet restore
+          dotnet build --no-restore -c Release
+
+      - name: Rodar 20 vezes e guardar o resultado de cada execução
+        run: |
+          mkdir -p flaky
+          for i in $(seq 1 20); do
+            if dotnet test --no-build -c Release --project tests/Wallet.Integration.Tests > "flaky/run-$i.log" 2>&1; then
+              echo "execução $i: ok"
+            else
+              echo "execução $i: FALHOU"
+            fi
+          done
+
+      - name: Listar os testes que falharam em alguma execução
+        id: resumo
+        run: |
+          grep -h "Failed " flaky/*.log | sed 's/^ *//' | sort | uniq -c | sort -rn > flaky/resumo.txt || true
+          if [ -s flaky/resumo.txt ]; then
+            echo "instavel=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "instavel=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Abrir issue com os testes instáveis
+        if: steps.resumo.outputs.instavel == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "Testes instáveis detectados ($(date -u +%F))" \
+            --body-file flaky/resumo.txt

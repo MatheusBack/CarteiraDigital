@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Relatório de cobertura gerado pelo ReportGenerator
 coverage/
+
+# Relatórios do Stryker.NET (testes de mutação)
+StrykerOutput/

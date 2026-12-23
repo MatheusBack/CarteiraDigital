@@ -12,7 +12,7 @@ public sealed class AccountsApiTests(WalletApiFactory factory) : ApiTestBase(fac
     {
         var response = await Client.PostAsJsonAsync(
             "/accounts",
-            new { holderName = "  Maria da Silva  ", document = "529.982.247-25" },
+            new { holderName = "  Maria da Silva  ", document = "529.982.247-25", password = TestPassword },
             TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -26,11 +26,11 @@ public sealed class AccountsApiTests(WalletApiFactory factory) : ApiTestBase(fac
     }
 
     [Fact]
-    public async Task Opened_account_can_be_read_back()
+    public async Task Opened_account_can_be_read_back_by_its_owner()
     {
         var opened = await OpenAccountAsync("João Souza");
 
-        var read = await Client.GetFromJsonAsync<AccountDto>($"/accounts/{opened.Id}", TestContext.Current.CancellationToken);
+        var read = await GetJsonAsync<AccountDto>($"/accounts/{opened.Id}");
 
         read.ShouldBe(opened);
     }
@@ -43,7 +43,7 @@ public sealed class AccountsApiTests(WalletApiFactory factory) : ApiTestBase(fac
     public async Task Invalid_cpf_returns_400(string? document)
     {
         var response = await Client.PostAsJsonAsync(
-            "/accounts", new { holderName = "Maria", document }, TestContext.Current.CancellationToken);
+            "/accounts", new { holderName = "Maria", document, password = TestPassword }, TestContext.Current.CancellationToken);
 
         await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, "invalid-document");
     }
@@ -55,7 +55,7 @@ public sealed class AccountsApiTests(WalletApiFactory factory) : ApiTestBase(fac
     public async Task Blank_holder_name_returns_400(string? holderName)
     {
         var response = await Client.PostAsJsonAsync(
-            "/accounts", new { holderName, document = NewCpf() }, TestContext.Current.CancellationToken);
+            "/accounts", new { holderName, document = NewCpf(), password = TestPassword }, TestContext.Current.CancellationToken);
 
         await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, "invalid-holder-name");
     }
@@ -64,20 +64,29 @@ public sealed class AccountsApiTests(WalletApiFactory factory) : ApiTestBase(fac
     public async Task Same_cpf_cannot_open_two_accounts()
     {
         var cpf = NewCpf();
-        await Client.PostAsJsonAsync("/accounts", new { holderName = "Maria", document = cpf }, TestContext.Current.CancellationToken);
+        await Client.PostAsJsonAsync(
+            "/accounts", new { holderName = "Maria", document = cpf, password = TestPassword }, TestContext.Current.CancellationToken);
 
         var second = await Client.PostAsJsonAsync(
-            "/accounts", new { holderName = "Outra Maria", document = cpf }, TestContext.Current.CancellationToken);
+            "/accounts", new { holderName = "Outra Maria", document = cpf, password = TestPassword }, TestContext.Current.CancellationToken);
 
         await ShouldBeProblemAsync(second, HttpStatusCode.Conflict, "document-already-registered");
     }
 
     [Fact]
-    public async Task Unknown_account_returns_404()
+    public async Task Unknown_account_returns_404_for_an_administrator()
+    {
+        var response = await GetAsync($"/accounts/{Guid.NewGuid()}", asAdmin: true);
+
+        await ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "account-not-found");
+    }
+
+    [Fact]
+    public async Task Anonymous_request_to_an_account_returns_401()
     {
         var response = await Client.GetAsync($"/accounts/{Guid.NewGuid()}", TestContext.Current.CancellationToken);
 
-        await ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "account-not-found");
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Theory]

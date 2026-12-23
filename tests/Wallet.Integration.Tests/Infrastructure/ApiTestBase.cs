@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 
 namespace Wallet.Integration.Tests.Infrastructure;
 
@@ -15,11 +17,25 @@ public sealed record StatementDto(Guid AccountId, decimal Balance, IReadOnlyList
 
 public sealed record ProblemDto(string Type, string Title, int Status, string Code, Guid? TransferId);
 
-/// <summary>Base dos testes de API: limpa o banco antes de cada teste e oferece atalhos legíveis.</summary>
+public sealed record TokenDto(string AccessToken, string TokenType, int ExpiresIn);
+
+/// <summary>
+/// Base dos testes de API: limpa o banco antes de cada teste e oferece atalhos legíveis.
+/// Cada conta aberta por aqui ganha um token próprio (login de verdade), e cada requisição usa o token
+/// do dono da conta. Para testar outro cenário, passe <c>actingAs</c> ou <c>asAdmin</c>.
+/// </summary>
 [Collection(ApiTestGroup.Name)]
 public abstract class ApiTestBase(WalletApiFactory factory) : IAsyncLifetime
 {
+    /// <summary>Senha usada pelos testes ao abrir contas (cumpre a política: 8 a 128 caracteres).</summary>
+    public const string TestPassword = "senha-forte-123";
+
+    private static readonly Regex AccountIdInUrl = new(@"/accounts/([0-9a-fA-F-]{36})", RegexOptions.Compiled);
     private static int _cpfSeed = 100_000_000;
+
+    private readonly Dictionary<Guid, string> _tokens = [];
+    private readonly Dictionary<Guid, string> _documents = [];
+    private string? _adminToken;
 
     protected WalletApiFactory Factory { get; } = factory;
 
@@ -56,11 +72,21 @@ public abstract class ApiTestBase(WalletApiFactory factory) : IAsyncLifetime
         return string.Concat(digits);
     }
 
+    /// <summary>CPF usado para abrir a conta (para fazer login de novo nos testes).</summary>
+    protected string DocumentOf(Guid accountId) => _documents[accountId];
+
     protected async Task<AccountDto> OpenAccountAsync(string holderName = "Maria da Silva", decimal initialDeposit = 0)
     {
-        var response = await Client.PostAsJsonAsync("/accounts", new { holderName, document = NewCpf() }, TestContext.Current.CancellationToken);
+        var cpf = NewCpf();
+        var response = await Client.PostAsJsonAsync(
+            "/accounts",
+            new { holderName, document = cpf, password = TestPassword },
+            TestContext.Current.CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var account = (await response.Content.ReadFromJsonAsync<AccountDto>(TestContext.Current.CancellationToken))!;
+
+        _documents[account.Id] = cpf;
+        _tokens[account.Id] = (await LoginAsync(cpf)).AccessToken;
 
         if (initialDeposit > 0)
         {
@@ -70,11 +96,46 @@ public abstract class ApiTestBase(WalletApiFactory factory) : IAsyncLifetime
         return account;
     }
 
-    protected Task<HttpResponseMessage> PostAsync(string url, object body, string? idempotencyKey = null)
+    protected async Task<TokenDto> LoginAsync(string document, string password = TestPassword)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+        var response = await Client.PostAsJsonAsync(
+            "/auth/login",
+            new { document, password },
+            TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<TokenDto>(TestContext.Current.CancellationToken))!;
+    }
+
+    protected Task<HttpResponseMessage> PostAsync(string url, object? body, string? idempotencyKey = null, Guid? actingAs = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = body is null ? null : JsonContent.Create(body),
+        };
         request.Headers.Add("Idempotency-Key", idempotencyKey ?? Guid.NewGuid().ToString());
-        return Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return SendAsync(request, actingAs);
+    }
+
+    protected Task<HttpResponseMessage> GetAsync(string url, Guid? actingAs = null, bool asAdmin = false) =>
+        SendAsync(new HttpRequestMessage(HttpMethod.Get, url), actingAs, asAdmin);
+
+    protected async Task<T?> GetJsonAsync<T>(string url, Guid? actingAs = null, bool asAdmin = false)
+    {
+        var response = await GetAsync(url, actingAs, asAdmin);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Envia a requisição com o token adequado (ver <see cref="TokenForAsync"/>).</summary>
+    protected async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Guid? actingAs = null, bool asAdmin = false)
+    {
+        var token = await TokenForAsync(request.RequestUri!.OriginalString, actingAs, asAdmin);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return await Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     /// <summary>Deposita em partes de até R$ 50.000 (limite por operação).</summary>
@@ -90,13 +151,13 @@ public abstract class ApiTestBase(WalletApiFactory factory) : IAsyncLifetime
     }
 
     protected Task<HttpResponseMessage> TransferAsync(Guid from, Guid to, decimal amount, string? idempotencyKey = null) =>
-        PostAsync("/transfers", new { fromAccountId = from, toAccountId = to, amount }, idempotencyKey);
+        PostAsync("/transfers", new { fromAccountId = from, toAccountId = to, amount }, idempotencyKey, actingAs: from);
 
     protected async Task<decimal> BalanceAsync(Guid accountId) =>
-        (await Client.GetFromJsonAsync<AccountDto>($"/accounts/{accountId}", TestContext.Current.CancellationToken))!.Balance;
+        (await GetJsonAsync<AccountDto>($"/accounts/{accountId}", actingAs: accountId))!.Balance;
 
     protected async Task<StatementDto> StatementAsync(Guid accountId, string query = "") =>
-        (await Client.GetFromJsonAsync<StatementDto>($"/accounts/{accountId}/statement{query}", TestContext.Current.CancellationToken))!;
+        (await GetJsonAsync<StatementDto>($"/accounts/{accountId}/statement{query}", actingAs: accountId))!;
 
     /// <summary>Confere status, content-type <c>application/problem+json</c> e o código estável do erro.</summary>
     protected static async Task<ProblemDto> ShouldBeProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
@@ -111,5 +172,43 @@ public abstract class ApiTestBase(WalletApiFactory factory) : IAsyncLifetime
         problem.Status.ShouldBe((int)status);
         problem.Type.ShouldEndWith("#" + code);
         return problem;
+    }
+
+    /// <summary>
+    /// Escolhe o token: primeiro o de <c>actingAs</c>; depois o de administrador (rotas <c>/admin</c> ou <c>asAdmin</c>);
+    /// por último, o do dono da conta citada na URL. Sem nada disso, a requisição vai anônima.
+    /// </summary>
+    private async Task<string?> TokenForAsync(string url, Guid? actingAs, bool asAdmin)
+    {
+        if (actingAs is { } actor)
+        {
+            return _tokens.GetValueOrDefault(actor);
+        }
+
+        if (asAdmin || url.StartsWith("/admin/", StringComparison.Ordinal))
+        {
+            return await AdminTokenAsync();
+        }
+
+        var match = AccountIdInUrl.Match(url);
+        return match.Success && Guid.TryParse(match.Groups[1].Value, out var accountId)
+            ? _tokens.GetValueOrDefault(accountId)
+            : null;
+    }
+
+    private async Task<string> AdminTokenAsync()
+    {
+        if (_adminToken is not null)
+        {
+            return _adminToken;
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/auth/admin/token");
+        request.Headers.Add("X-Admin-Key", WalletApiFactory.AdminApiKey);
+        var response = await Client.SendAsync(request, TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        _adminToken = (await response.Content.ReadFromJsonAsync<TokenDto>(TestContext.Current.CancellationToken))!.AccessToken;
+        return _adminToken;
     }
 }

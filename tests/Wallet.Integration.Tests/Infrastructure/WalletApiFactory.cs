@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
 
 using Respawn;
 using Respawn.Graph;
 
+using Wallet.Application.Abstractions;
 using Wallet.Infrastructure;
 
 using WireMock.RequestBuilders;
@@ -26,6 +28,11 @@ public sealed class WalletApiFactory : WebApplicationFactory<Program>, IAsyncLif
     /// <summary>Serviço antifraude falso. Por padrão aprova tudo.</summary>
     public WireMockServer FraudApi { get; } = WireMockServer.Start();
 
+    /// <summary>Chave de administrador usada só nos testes.</summary>
+    public const string AdminApiKey = "chave-admin-de-teste";
+
+    private const string TestSigningKey = "chave-jwt-de-teste-com-mais-de-32-caracteres";
+
     public string ConnectionString => _database.ConnectionString;
 
     public async ValueTask InitializeAsync()
@@ -42,6 +49,7 @@ public sealed class WalletApiFactory : WebApplicationFactory<Program>, IAsyncLif
         });
 
         ApproveAllTransfers();
+        await WarmUpFraudClientAsync();
     }
 
     /// <summary>Apaga os dados e volta o antifraude ao padrão. Chamado antes de cada teste.</summary>
@@ -72,9 +80,24 @@ public sealed class WalletApiFactory : WebApplicationFactory<Program>, IAsyncLif
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:Postgres", ConnectionString);
+        builder.UseSetting("ConnectionStrings:Postgres", ConnectionString + ";Maximum Pool Size=40");
         builder.UseSetting("FraudApi:BaseUrl", FraudApi.Url);
         builder.UseSetting("Database:MigrateOnStartup", "false");
+        builder.UseSetting("Jwt:SigningKey", TestSigningKey);
+        builder.UseSetting("Admin:ApiKey", AdminApiKey);
+    }
+
+    /// <summary>
+    /// Aquece o cliente do antifraude (JIT, conexão HTTP, pipeline do Polly). Sem isto, a primeira chamada do
+    /// processo pode passar do timeout de 1 s por tentativa e gerar um retry que o teste não esperava.
+    /// O registro desta chamada some no <see cref="ResetAsync"/> que roda antes de cada teste.
+    /// </summary>
+    private async Task WarmUpFraudClientAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IFraudCheck>().CheckAsync(
+            new FraudCheckRequest(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), AmountCents: 1),
+            CancellationToken.None);
     }
 
     private void ApproveAllTransfers() =>

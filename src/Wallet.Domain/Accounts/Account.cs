@@ -47,6 +47,15 @@ public sealed class Account
 
     public bool IsBlocked => Status == AccountStatus.Blocked;
 
+    /// <summary>Hash da senha (PBKDF2, na infraestrutura). Nunca guarda a senha em texto puro.</summary>
+    public string PasswordHash { get; private set; } = string.Empty;
+
+    public void SetPasswordHash(string passwordHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        PasswordHash = passwordHash;
+    }
+
     public static Account Open(string holderName, Cpf document, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(document);

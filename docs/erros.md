@@ -16,6 +16,8 @@ Todos os erros seguem o formato **`application/problem+json`** ([RFC 9457](https
 | HTTP | Significado |
 |---|---|
 | `400` | A requisição está malformada ou com valores inválidos. Corrija antes de tentar de novo. |
+| `401` | Sem token, token inválido/expirado, ou credenciais erradas no login. |
+| `403` | O token é válido, mas não dá permissão para esta conta ou rota. |
 | `404` | O recurso não existe. |
 | `409` | Conflito com um dado que já existe ou com outra requisição simultânea. |
 | `422` | A requisição é válida, mas uma regra de negócio impede a operação. |
@@ -83,3 +85,19 @@ O antifraude recusou a transferência. Ela fica registrada como `denied`, e o `t
 
 ### idempotency-key-reused
 Esta `Idempotency-Key` já foi usada nesta conta com uma requisição diferente: outra operação ou outro corpo. Use uma chave nova.
+
+## Autenticação e autorização
+
+### invalid-password
+A senha precisa ter entre 8 e 128 caracteres.
+
+### invalid-credentials
+CPF ou senha incorretos. A mesma resposta é dada para CPF inexistente, para não revelar quais contas existem.
+
+### invalid-admin-key
+A chave enviada no header `X-Admin-Key` não confere com a configurada no servidor.
+
+### forbidden
+Você só pode movimentar a própria conta (depósito, saque e transferência saindo dela) e consultar a sua. Administradores podem consultar qualquer conta, mas não movimentar dinheiro.
+
+Sem token ou com token inválido, a API responde `401` sem corpo de erro. Com token válido mas sem permissão, responde `403`: com código `forbidden` nas rotas de conta e transferência, e sem corpo nas rotas de administração.

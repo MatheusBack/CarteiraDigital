@@ -1,0 +1,27 @@
+# Build a partir da RAIZ do repositório: docker build -f src/Wallet.Api/Dockerfile .
+# (o contexto precisa dos Directory.*.props e do global.json)
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Restaura primeiro, copiando só os arquivos de projeto: a camada de pacotes fica em cache
+# enquanto o código muda.
+COPY Directory.Build.props Directory.Packages.props global.json ./
+COPY src/Wallet.Domain/Wallet.Domain.csproj src/Wallet.Domain/
+COPY src/Wallet.Application/Wallet.Application.csproj src/Wallet.Application/
+COPY src/Wallet.Infrastructure/Wallet.Infrastructure.csproj src/Wallet.Infrastructure/
+COPY src/Wallet.Api/Wallet.Api.csproj src/Wallet.Api/
+RUN dotnet restore src/Wallet.Api/Wallet.Api.csproj
+
+COPY src/ src/
+RUN dotnet publish src/Wallet.Api/Wallet.Api.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
+
+# Imagem final "chiseled": sem shell nem gerenciador de pacotes, roda como usuário não-root.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "Wallet.Api.dll"]
