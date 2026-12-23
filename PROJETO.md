@@ -761,7 +761,7 @@ services:
 - [x] Relatório de cobertura no GitHub Pages + badges
 - [x] Workflow de detecção de testes instáveis (`flaky-weekly.yml`)
 
-> **Diferenças em relação ao desenho original:** o comentário automático no PR com a cobertura foi trocado pelo resumo do job (`$GITHUB_STEP_SUMMARY`). As seções 8.3, 8.6 e 8.7 foram implementadas sem FsCheck, ArchUnitNET e PactNet. O limite de p95 do k6 é de 50 ms numa máquina dedicada e de 500 ms no runner compartilhado do GitHub.
+> **Diferenças em relação ao desenho original:** o comentário automático no PR com a cobertura foi trocado pelo resumo do job (`$GITHUB_STEP_SUMMARY`). As seções 8.3, 8.6 e 8.7 foram implementadas sem FsCheck, ArchUnitNET e PactNet. O limite de p95 do k6 é de 50 ms numa máquina dedicada e de 1.500 ms no runner compartilhado do GitHub (p95 medido lá: ~650 ms, com 200 usuários disputando 20 contas).
 
 ### Ideias futuras
 - Trocar as versões manuais por FsCheck (com *shrinking*), ArchUnitNET e PactNet
