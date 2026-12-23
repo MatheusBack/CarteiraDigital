@@ -1,7 +1,7 @@
 # Build a partir da RAIZ do repositório: docker build -f src/Wallet.Api/Dockerfile .
 # (o contexto precisa dos Directory.*.props e do global.json)
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restaura primeiro, copiando só os arquivos de projeto: a camada de pacotes fica em cache
